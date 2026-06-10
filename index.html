@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Calculadora de Juros Compostos</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; background: #fff; color: #222; }
+  h1 { font-size: 20px; font-weight: 500; margin-bottom: 1.5rem; }
+  .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 1.5rem; }
+  .metric { background: #f5f5f3; border-radius: 8px; padding: 0.75rem; min-width: 0; }
+  .metric p { margin: 0; }
+  .metric .label { font-size: 11px; color: #888; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .metric .value { font-size: clamp(14px, 3.5vw, 22px); font-weight: 500; word-break: break-word; }
+  .control { margin-bottom: 1.2rem; }
+  .control-header { display: flex; justify-content: space-between; font-size: 13px; color: #666; margin-bottom: 4px; gap: 8px; }
+  .control-header span:last-child { font-weight: 500; color: #222; white-space: nowrap; }
+  input[type=range] { width: 100%; accent-color: #378add; touch-action: none; }
+  .legend { display: flex; gap: 16px; font-size: 12px; color: #666; margin-bottom: 8px; flex-wrap: wrap; }
+  .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; margin-right: 4px; }
+  .chart-wrap { position: relative; height: 240px; }
+  @media (max-width: 400px) {
+    .metrics { grid-template-columns: 1fr; }
+    .metric { display: flex; justify-content: space-between; align-items: center; }
+    .metric .label { font-size: 13px; margin-bottom: 0; }
+    .metric .value { font-size: 16px; }
+  }
+</style>
+</head>
+<body>
+<h1>Calculadora de juros compostos</h1>
+
+<div class="metrics">
+  <div class="metric"><p class="label">Saldo final</p><p class="value" id="final">R$ 0</p></div>
+  <div class="metric"><p class="label">Total investido</p><p class="value" id="contrib">R$ 0</p></div>
+  <div class="metric"><p class="label">Juros ganhos</p><p class="value" id="earned">R$ 0</p></div>
+</div>
+
+<div class="control">
+  <div class="control-header"><span>Depósito inicial</span><span id="p-out">R$ 5.000</span></div>
+  <input type="range" min="100" max="100000" step="100" value="5000" id="principal" oninput="update()">
+</div>
+<div class="control">
+  <div class="control-header"><span>Taxa anual</span><span id="r-out">10,0%</span></div>
+  <input type="range" min="1" max="30" step="0.5" value="10" id="rate" oninput="update()">
+</div>
+<div class="control">
+  <div class="control-header"><span>Aporte mensal</span><span id="m-out">R$ 500</span></div>
+  <input type="range" min="0" max="5000" step="50" value="500" id="monthly" oninput="update()">
+</div>
+<div class="control">
+  <div class="control-header"><span>Anos</span><span id="y-out">20</span></div>
+  <input type="range" min="1" max="50" step="1" value="20" id="years" oninput="update()">
+</div>
+
+<div class="legend">
+  <span><span class="swatch" style="background:#378add"></span>Valor investido</span>
+  <span><span class="swatch" style="background:#1d9e75"></span>Juros</span>
+</div>
+<div class="chart-wrap">
+  <canvas id="chart" role="img" aria-label="Gráfico de barras empilhadas mostrando crescimento do valor investido versus juros ao longo do tempo"></canvas>
+</div>
+
+<script>
+let chart;
+
+function fmt(n) {
+  return 'R$ ' + Math.round(n).toLocaleString('pt-BR');
+}
+
+function calcData() {
+  const P = +document.getElementById('principal').value;
+  const r = +document.getElementById('rate').value / 100 / 12;
+  const m = +document.getElementById('monthly').value;
+  const years = +document.getElementById('years').value;
+  const labels = [], contrib = [], interest = [];
+  for (let y = 0; y <= years; y++) {
+    const mo = y * 12;
+    const balance = P * Math.pow(1 + r, mo) + (r > 0 ? m * (Math.pow(1 + r, mo) - 1) / r : m * mo);
+    const tc = P + m * mo;
+    labels.push(y === 0 ? 'Hoje' : 'Ano ' + y);
+    contrib.push(Math.round(tc));
+    interest.push(Math.round(balance - tc));
+  }
+  return { labels, contrib, interest };
+}
+
+function update() {
+  const P = +document.getElementById('principal').value;
+  const r = +document.getElementById('rate').value / 100 / 12;
+  const m = +document.getElementById('monthly').value;
+  const years = +document.getElementById('years').value;
+
+  document.getElementById('p-out').textContent = fmt(P);
+  document.getElementById('r-out').textContent = (+document.getElementById('rate').value).toFixed(1).replace('.', ',') + '%';
+  document.getElementById('m-out').textContent = fmt(m);
+  document.getElementById('y-out').textContent = years;
+
+  const mo = years * 12;
+  const balance = P * Math.pow(1 + r, mo) + (r > 0 ? m * (Math.pow(1 + r, mo) - 1) / r : m * mo);
+  const tc = P + m * mo;
+  document.getElementById('final').textContent = fmt(balance);
+  document.getElementById('contrib').textContent = fmt(tc);
+  document.getElementById('earned').textContent = fmt(balance - tc);
+
+  const { labels, contrib, interest } = calcData();
+  if (chart) {
+    chart.data.labels = labels;
+    chart.data.datasets[0].data = contrib;
+    chart.data.datasets[1].data = interest;
+    chart.update('none');
+  }
+}
+
+const { labels, contrib, interest } = calcData();
+chart = new Chart(document.getElementById('chart'), {
+  type: 'bar',
+  data: { labels, datasets: [
+    { label: 'Valor investido', data: contrib, backgroundColor: '#378add', stack: 'a' },
+    { label: 'Juros', data: interest, backgroundColor: '#1d9e75', stack: 'a' }
+  ]},
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ' ' + c.dataset.label + ': ' + fmt(c.raw) }}},
+    scales: {
+      x: { stacked: true, ticks: { autoSkip: true, maxTicksLimit: 11, color: '#888' }, grid: { display: false } },
+      y: { stacked: true, ticks: { color: '#888', callback: v => 'R$ ' + (v >= 1000 ? (v/1000).toFixed(0) + 'k' : v) }, grid: { color: 'rgba(0,0,0,0.06)' } }
+    }
+  }
+});
+update();
+</script>
+</body>
+</html>
